@@ -95,6 +95,7 @@
         (when (or (/= height rows) (/= width cols))
           (setf rows height
                 cols width)
+          (term:clear tty)
           (draw tty game rows cols best)))
       (let ((key (or pending (term:read-key 100))))
         (setf pending nil)

@@ -1,6 +1,6 @@
 (defpackage #:term
   (:use #:cl)
-  (:export #:terminal #:with-terminal #:read-key #:present #:size))
+  (:export #:terminal #:with-terminal #:read-key #:present #:size #:clear))
 
 (in-package #:term)
 
@@ -162,6 +162,9 @@
   (let ((output (terminal-output terminal)))
     (write-string text output)
     (finish-output output)))
+
+(defun clear (terminal)
+  (present terminal (concatenate 'string +esc+ "[2J")))
 
 (defun enter ()
   (let ((saved (get-termios))

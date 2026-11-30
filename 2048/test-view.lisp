@@ -70,22 +70,22 @@
          (widths (mapcar #'length (board-lines text))))
     (ok (= 13 (length widths)) "borders and content lines")
     (ok (apply #'= widths) "all lines align")
-    (ok (= 25 (first widths)) "board is 25 columns")))
+    (ok (= 21 (first widths)) "board is 21 columns")))
 
 (deftest a-small-pane-asks-for-room
   (let ((text (render (a-game) 8 20)))
-    (ok (search "need 25x15" text) "hint")
+    (ok (search "need 21x15" text) "hint")
     (ok (not (search "Score" text)) "no board")))
 
 (deftest the-best-score-shows-when-there-is-room
-  (ok (search "Best: 4096" (render (a-game :score 128) 24 40 :best 4096)) "best")
-  (ok (not (search "Best:" (render (a-game :score 128) 24 40))) "hidden without a best"))
+  (ok (search "Best: 4096" (render (a-game :score 128) 24 60 :best 4096)) "best")
+  (ok (not (search "Best:" (render (a-game :score 128) 24 60))) "hidden without a best"))
 
 (deftest undo-is-advertised-only-when-available
-  (ok (not (search "U undo" (render (a-game) 24 40))) "nothing to undo")
+  (ok (not (search "U undo" (render (a-game) 24 60))) "nothing to undo")
   (let ((game (make-game :board (rows->board '((2 2 0 0) (0 0 0 0) (0 0 0 0) (0 0 0 0)))
                          :previous (list (make-board) 0))))
-    (ok (search "U undo" (render game 24 40)) "undo hint")))
+    (ok (search "U undo" (render game 24 60)) "undo hint")))
 
 (deftest a-slide-frame-keeps-the-board-shape
   (let* ((game (a-game))
