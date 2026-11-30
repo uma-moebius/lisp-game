@@ -1,0 +1,172 @@
+(defpackage #:2048-core
+  (:use #:cl)
+  (:export
+   #:+size+ #:+target+
+   #:board #:board-p #:make-board #:empty-board #:board-cells #:tile
+   #:board-rows #:rows->board #:board-empty-indices #:board-full-p
+   #:board-has-p #:can-move-p #:slide-line #:move
+   #:generator #:game #:game-p #:make-game #:game-board #:game-score #:game-dead
+   #:game-won-p #:new-game #:move-game #:spawn #:spawner))
+
+(in-package #:2048-core)
+
+(defconstant +size+ 4)
+(defconstant +cells+ (* +size+ +size+))
+(defconstant +target+ 2048)
+
+(deftype direction () '(member :left :right :up :down))
+(deftype generator () '(function (list) (values t t)))
+
+(declaim
+ (ftype (function () simple-vector) empty-board)
+ (ftype (function (board fixnum fixnum) fixnum) tile)
+ (ftype (function (list) board) rows->board)
+ (ftype (function (board) list) board-rows)
+ (ftype (function (board) list) board-empty-indices)
+ (ftype (function (board) boolean) board-full-p)
+ (ftype (function (board fixnum) boolean) board-has-p)
+ (ftype (function (board) boolean) can-move-p)
+ (ftype (function (list) (values list fixnum boolean)) slide-line)
+ (ftype (function (board direction) (values board fixnum boolean)) move)
+ (ftype (function (board generator) (values board boolean)) spawn)
+ (ftype (function (game direction generator) (values game boolean)) move-game)
+ (ftype (function (random-state) generator) spawner))
+
+(defun empty-board ()
+  (make-array +cells+ :initial-element 0))
+
+(defstruct (board (:constructor make-board (&optional (cells (empty-board)))))
+  (cells (empty-board) :type simple-vector :read-only t))
+
+(defun tile (board row col)
+  (aref (board-cells board) (+ (* row +size+) col)))
+
+(defun rows->board (rows)
+  (let ((cells (empty-board)))
+    (loop for row in rows
+          for y from 0
+          do (loop for value in row
+                   for x from 0
+                   do (setf (aref cells (+ (* y +size+) x)) value)))
+    (make-board cells)))
+
+(defun board-rows (board)
+  (loop for y below +size+
+        collect (loop for x below +size+ collect (tile board y x))))
+
+(defun board-empty-indices (board)
+  (loop for index below +cells+
+        unless (plusp (aref (board-cells board) index)) collect index))
+
+(defun board-full-p (board)
+  (null (board-empty-indices board)))
+
+(defun board-has-p (board value)
+  (some (lambda (cell) (>= cell value)) (board-cells board)))
+
+(defun can-move-p (board)
+  (or (not (board-full-p board))
+      (loop for y below +size+
+            thereis (loop for x below +size+
+                          thereis (or (and (< (1+ x) +size+)
+                                           (= (tile board y x) (tile board y (1+ x))))
+                                      (and (< (1+ y) +size+)
+                                           (= (tile board y x) (tile board (1+ y) x))))))))
+
+;;; 1 行を左へ畳む。同じ値は 1 回だけ合体する（[2 2 2 2] -> [4 4 0 0]）。
+
+(defun merge-line (tiles)
+  (if (endp tiles)
+      (values '() 0)
+      (let ((head (first tiles)))
+        (if (and (rest tiles) (= head (second tiles)))
+            (let ((value (* 2 head)))
+              (multiple-value-bind (rest-line rest-gain) (merge-line (cddr tiles))
+                (values (cons value rest-line) (+ value rest-gain))))
+            (multiple-value-bind (rest-line rest-gain) (merge-line (rest tiles))
+              (values (cons head rest-line) rest-gain))))))
+
+(defun slide-line (line)
+  (multiple-value-bind (merged gain) (merge-line (remove 0 line))
+    (let ((new (append merged
+                       (make-list (- +size+ (length merged)) :initial-element 0))))
+      (values new gain (not (equal line new))))))
+
+(defun transpose (rows)
+  (loop for x below +size+
+        collect (loop for row in rows collect (nth x row))))
+
+(defun orient (rows direction)
+  (ecase direction
+    (:left rows)
+    (:right (mapcar #'reverse rows))
+    (:up (transpose rows))
+    (:down (mapcar #'reverse (transpose rows)))))
+
+(defun unorient (rows direction)
+  (ecase direction
+    (:left rows)
+    (:right (mapcar #'reverse rows))
+    (:up (transpose rows))
+    (:down (transpose (mapcar #'reverse rows)))))
+
+(defun move (board direction)
+  (let ((gain 0)
+        (lines '()))
+    (dolist (line (orient (board-rows board) direction))
+      (multiple-value-bind (new line-gain moved) (slide-line line)
+        (declare (ignore moved))
+        (push new lines)
+        (incf gain line-gain)))
+    (let ((next (rows->board (unorient (nreverse lines) direction))))
+      (values next gain (not (equalp (board-cells board) (board-cells next)))))))
+
+(defstruct (game (:constructor make-game (&key (board (make-board)) (score 0) (dead nil))))
+  (board (make-board))
+  (score 0 :type fixnum)
+  (dead nil :type boolean))
+
+(defun game-won-p (game)
+  (board-has-p (game-board game) +target+))
+
+(defun spawn (board spawner)
+  (let ((empty (board-empty-indices board)))
+    (if (null empty)
+        (values board nil)
+        (multiple-value-bind (index value) (funcall spawner empty)
+          (if (and index (plusp value))
+              (let ((cells (copy-seq (board-cells board))))
+                (setf (aref cells index) value)
+                (values (make-board cells) t))
+              (values board nil))))))
+
+(defun spawner (rng)
+  (lambda (empty)
+    (values (nth (random (length empty) rng) empty)
+            (if (zerop (random 10 rng)) 4 2))))
+
+(defun new-game (&optional (generate (spawner (make-random-state t))))
+  (labels ((fill-once (board)
+             (multiple-value-bind (next spawned) (spawn board generate)
+               (declare (ignore spawned))
+               next)))
+    (make-game :board (fill-once (fill-once (make-board))))))
+
+(defun move-game (game direction generate)
+  (if (game-dead game)
+      (values game nil)
+      (multiple-value-bind (board gain moved) (move (game-board game) direction)
+        (if (not moved)
+            (values game nil)
+            (multiple-value-bind (spawned spawned-p) (spawn board generate)
+              (declare (ignore spawned-p))
+              (let ((next (make-game :board spawned
+                                     :score (+ gain (game-score game)))))
+                (values (if (can-move-p spawned)
+                            next
+                            (make-game :board spawned
+                                       :score (game-score next)
+                                       :dead t))
+                        t)))))))
+
+(provide "2048-core")

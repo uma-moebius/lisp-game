@@ -1,8 +1,8 @@
 (require "snake-core" (merge-pathnames "snake-core.lisp" *load-truename*))
-(require "test-kit" (merge-pathnames "test-kit.lisp" *load-truename*))
+(require "test-kit" (merge-pathnames "../lib/test-kit.lisp" *load-truename*))
 
 (defpackage #:snake-core/test
-  (:use #:cl #:snake-core #:snake-test))
+  (:use #:cl #:snake-core #:test-kit))
 
 (in-package #:snake-core/test)
 

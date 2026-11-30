@@ -3,4 +3,4 @@
 (require "test-view" (merge-pathnames "test-view.lisp" *load-truename*))
 (require "test-sound" (merge-pathnames "test-sound.lisp" *load-truename*))
 
-(snake-test:run-tests)
+(test-kit:run-tests)

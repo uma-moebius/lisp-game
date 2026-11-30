@@ -1,8 +1,8 @@
-(defpackage #:snake-term
+(defpackage #:term
   (:use #:cl)
   (:export #:terminal #:with-terminal #:read-key #:present #:size))
 
-(in-package #:snake-term)
+(in-package #:term)
 
 (sb-alien:load-shared-object "/usr/lib/libSystem.B.dylib")
 
@@ -185,4 +185,4 @@
      (unwind-protect (progn ,@body)
        (leave ,var))))
 
-(provide "snake-term")
+(provide "term")

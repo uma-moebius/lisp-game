@@ -1,7 +1,7 @@
 (require "snake-core" (merge-pathnames "snake-core.lisp" *load-truename*))
 (require "snake-session" (merge-pathnames "snake-session.lisp" *load-truename*))
 (require "snake-view" (merge-pathnames "snake-view.lisp" *load-truename*))
-(require "snake-term" (merge-pathnames "snake-term.lisp" *load-truename*))
+(require "term" (merge-pathnames "../lib/term.lisp" *load-truename*))
 (require "snake-sound" (merge-pathnames "snake-sound.lisp" *load-truename*))
 
 (defpackage #:snake
@@ -13,7 +13,7 @@
 (declaim
  (ftype (function () double-float) now)
  (ftype (function (snake-session:session fixnum fixnum) string) render-frame)
- (ftype (function (snake-term:terminal snake-sound:sfx snake-session:session) t) drive)
+ (ftype (function (term:terminal snake-sound:sfx snake-session:session) t) drive)
  (ftype (function (t t boolean) t) run)
  (ftype (function (list) (values fixnum fixnum t boolean)) parse-args)
  (ftype (function () t) main))
@@ -29,21 +29,21 @@
 
 (defun drive (tty sound session)
   (loop
-    (multiple-value-bind (rows cols) (snake-term:size)
+    (multiple-value-bind (rows cols) (term:size)
       (multiple-value-bind (next cues)
-          (snake-session:step-session session (snake-term:read-key 16) rows cols (now))
+          (snake-session:step-session session (term:read-key 16) rows cols (now))
         (setf session next)
         (snake-sound:sfx-set sound (not (snake-session:session-muted session)))
         (map nil (lambda (cue) (snake-sound:sfx-play sound cue)) cues)
         (when (snake-session:session-done-p session)
           (return nil))
-        (snake-term:present tty (render-frame session rows cols))))))
+        (term:present tty (render-frame session rows cols))))))
 
 (defun run (board seed muted)
-  (snake-term:with-terminal (tty)
+  (term:with-terminal (tty)
     (let ((sound (snake-sound:open-sfx)))
       (unwind-protect
-           (multiple-value-bind (rows cols) (snake-term:size)
+           (multiple-value-bind (rows cols) (term:size)
              (drive tty sound
                     (snake-session:start-session
                      :board board

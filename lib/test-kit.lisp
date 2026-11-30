@@ -1,8 +1,8 @@
-(defpackage #:snake-test
+(defpackage #:test-kit
   (:use #:cl)
   (:export #:deftest #:ok #:ok= #:skip #:run-tests))
 
-(in-package #:snake-test)
+(in-package #:test-kit)
 
 (defvar *checks* 0)
 (defvar *failures* 0)
@@ -38,4 +38,4 @@
   (format t "~&~%~d checks, ~d failures, ~d skips~%" *checks* *failures* *skips*)
   (sb-ext:exit :code (if (zerop *failures*) 0 1)))
 
-(provide "snake-test")
+(provide "test-kit")

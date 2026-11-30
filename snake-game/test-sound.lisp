@@ -1,9 +1,9 @@
 (require "snake-core" (merge-pathnames "snake-core.lisp" *load-truename*))
 (require "snake-sound" (merge-pathnames "snake-sound.lisp" *load-truename*))
-(require "test-kit" (merge-pathnames "test-kit.lisp" *load-truename*))
+(require "test-kit" (merge-pathnames "../lib/test-kit.lisp" *load-truename*))
 
 (defpackage #:snake-sound/test
-  (:use #:cl #:snake-core #:snake-sound #:snake-test))
+  (:use #:cl #:snake-core #:snake-sound #:test-kit))
 
 (in-package #:snake-sound/test)
 

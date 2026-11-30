@@ -1,0 +1,15 @@
+# レシピ一覧
+default:
+    @just --list
+
+# 遊ぶ（引数は 2048 へそのまま渡る）
+play *args:
+    nix shell nixpkgs#sbcl --command sbcl --script main.lisp {{args}}
+
+# テスト（畳み込みの法則 + 描画）
+test:
+    nix shell nixpkgs#sbcl --command sbcl --script test.lisp
+
+# 型チェック（safety 3 で全ファイルを読み込む）
+check:
+    nix shell nixpkgs#sbcl --command sbcl --eval '(declaim (optimize (safety 3) (debug 2)))' --non-interactive --eval '(load "2048.lisp")' --eval '(load "test.lisp")'
