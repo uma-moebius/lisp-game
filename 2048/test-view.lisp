@@ -74,8 +74,18 @@
 
 (deftest a-small-pane-asks-for-room
   (let ((text (render (a-game) 8 20)))
-    (ok (search "pane too small" text) "hint")
+    (ok (search "need 25x15" text) "hint")
     (ok (not (search "Score" text)) "no board")))
+
+(deftest the-best-score-shows-when-there-is-room
+  (ok (search "Best: 4096" (render (a-game :score 128) 24 40 :best 4096)) "best")
+  (ok (not (search "Best:" (render (a-game :score 128) 24 40))) "hidden without a best"))
+
+(deftest undo-is-advertised-only-when-available
+  (ok (not (search "U undo" (render (a-game) 24 40))) "nothing to undo")
+  (let ((game (make-game :board (rows->board '((2 2 0 0) (0 0 0 0) (0 0 0 0) (0 0 0 0)))
+                         :previous (list (make-board) 0))))
+    (ok (search "U undo" (render game 24 40)) "undo hint")))
 
 (deftest the-footer-follows-the-game-state
   (ok (search "hjkl" (render (a-game) 24 40)) "playing")

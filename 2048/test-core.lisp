@@ -149,6 +149,40 @@
       "won")
   (ok (not (game-won-p (new-game (fixed 2)))) "not yet"))
 
+(deftest undo-restores-the-board-and-the-score
+  (let* ((game (make-game :board (board-of '(2 2 0 0) '(0 4 0 0) '(0 0 0 0) '(0 0 0 0))))
+         (before (copy-seq (board-cells (game-board game)))))
+    (multiple-value-bind (moved-game moved) (move-game game :left (fixed 4))
+      (ok moved "moved")
+      (ok (plusp (game-score moved-game)) "scored")
+      (multiple-value-bind (back undone) (undo moved-game)
+        (ok undone "undone")
+        (ok= before (board-cells (game-board back)) "board restored")
+        (ok= 0 (game-score back) "score restored")
+        (ok= nil (game-previous back) "history consumed")))
+    (multiple-value-bind (same any) (undo game)
+      (ok (not any) "nothing to undo")
+      (ok= (board-cells (game-board game)) (board-cells (game-board same)) "board kept"))))
+
+(deftest undo-revives-a-dead-game
+  (let ((almost (board-of '(2 4 2 4) '(4 2 4 2) '(2 4 2 4) '(0 4 2 4))))
+    (multiple-value-bind (dead dead-p) (move-game (make-game :board almost) :left (fixed 2))
+      (ok dead-p "moved")
+      (ok (game-dead dead) "dead")
+      (multiple-value-bind (back undone) (undo dead)
+        (ok undone "undone")
+        (ok (not (game-dead back)) "alive again")
+        (ok= (board-cells almost) (board-cells (game-board back)) "board restored")))))
+
+(deftest undo-does-not-undo-the-last-move-twice
+  (let* ((game (make-game :board (board-of '(2 2 0 0) '(0 0 0 0) '(0 0 0 0) '(0 0 0 0))))
+         (moved (move-game game :left (fixed 2))))
+    (multiple-value-bind (once undone) (undo moved)
+      (ok undone "first undo")
+      (multiple-value-bind (twice more) (undo once)
+        (ok (not more) "second undo refused")
+        (ok= (board-cells (game-board once)) (board-cells (game-board twice)) "board kept")))))
+
 (deftest random-play-keeps-invariants
   (let ((game (new-game (spawner (make-random-state t))))
         (rng (make-random-state t))

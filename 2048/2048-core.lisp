@@ -6,7 +6,7 @@
    #:board-rows #:rows->board #:board-empty-indices #:board-full-p
    #:board-has-p #:can-move-p #:slide-line #:move
    #:generator #:game #:game-p #:make-game #:game-board #:game-score #:game-dead
-   #:game-won-p #:new-game #:move-game #:spawn #:spawner))
+   #:game-previous #:game-won-p #:new-game #:move-game #:undo #:spawn #:spawner))
 
 (in-package #:2048-core)
 
@@ -121,10 +121,12 @@
     (let ((next (rows->board (unorient (nreverse lines) direction))))
       (values next gain (not (equalp (board-cells board) (board-cells next)))))))
 
-(defstruct (game (:constructor make-game (&key (board (make-board)) (score 0) (dead nil))))
+(defstruct (game (:constructor make-game (&key (board (make-board)) (score 0) (dead nil)
+                                             (previous nil))))
   (board (make-board))
   (score 0 :type fixnum)
-  (dead nil :type boolean))
+  (dead nil :type boolean)
+  (previous nil :type list))
 
 (defun game-won-p (game)
   (board-has-p (game-board game) +target+))
@@ -160,13 +162,21 @@
             (values game nil)
             (multiple-value-bind (spawned spawned-p) (spawn board generate)
               (declare (ignore spawned-p))
-              (let ((next (make-game :board spawned
-                                     :score (+ gain (game-score game)))))
+              (let* ((score (+ gain (game-score game)))
+                     (previous (cons (game-board game) (game-score game)))
+                     (next (make-game :board spawned :score score :previous previous)))
                 (values (if (can-move-p spawned)
                             next
-                            (make-game :board spawned
-                                       :score (game-score next)
-                                       :dead t))
+                            (make-game :board spawned :score score :dead t
+                                       :previous previous))
                         t)))))))
+
+(defun undo (game)
+  (let ((previous (game-previous game)))
+    (if (null previous)
+        (values game nil)
+        (values (make-game :board (car previous)
+                           :score (cdr previous))
+                t))))
 
 (provide "2048-core")
