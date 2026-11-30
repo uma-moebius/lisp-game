@@ -14,8 +14,6 @@ static char base_dir[2048];
 static volatile int ready;
 static volatile int released;
 
-/* SBCL は FPCR のトラップビットを立てている。CoreAudio の内部演算で SIGFPE に
-   なるため、呼び出しの前後だけトラップを外す。 */
 static unsigned long fpcr_read(void) {
   unsigned long value;
   __asm__ volatile("mrs %0, fpcr" : "=r"(value));

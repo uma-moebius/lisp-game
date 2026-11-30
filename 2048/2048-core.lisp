@@ -77,8 +77,6 @@
                                       (and (< (1+ y) +size+)
                                            (= (tile board y x) (tile board (1+ y) x))))))))
 
-;;; 1 行を左へ畳む。同じ値は 1 回だけ合体する（[2 2 2 2] -> [4 4 0 0]）。
-
 (defun slide-line (line)
   (let ((slots '())
         (gain 0)
