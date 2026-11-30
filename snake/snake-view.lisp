@@ -29,17 +29,22 @@
 (defun hint (muted)
   (if muted "M sound off" "M mute"))
 
-(defun footer (game paused muted)
-  (let ((toggle (hint muted)))
-    (cond ((game-dead game)
-           (format nil "Game over · score ~d · Space restart · ~a · Q quit"
-                   (game-score game) toggle))
-          ((game-won-p game)
-           (format nil "Perfect board · Space restart · ~a · Q quit" toggle))
-          (paused
-           (format nil "Paused · Space resume · R restart · ~a · Q quit" toggle))
-          (t
-           (format nil "hjkl / arrows move · P pause · R restart · ~a · Q quit" toggle)))))
+(defun footer (game paused muted available)
+  (let* ((toggle (hint muted))
+         (full (cond ((game-dead game)
+                      (format nil "Game over · score ~d · R restart · Q quit"
+                              (game-score game)))
+                     ((game-won-p game)
+                      (format nil "Perfect board · R restart · ~a · Q quit" toggle))
+                     (paused
+                      (format nil "Paused · Space resume · R restart · Q quit"))
+                     (t
+                      (format nil "hjkl · P pause · R restart · ~a · Q quit" toggle))))
+         (compact (cond ((game-dead game) "Game over · R · Q")
+                        ((game-won-p game) "Perfect · R · Q")
+                        (paused "Paused · R · Q")
+                        (t "hjkl · P · R · M · Q"))))
+    (if (<= (length full) available) full compact)))
 
 (defun render (game rows cols paused muted)
   (let ((items '()))
@@ -79,7 +84,7 @@
                               (cond ((game-dead game) +muted+)
                                     ((zerop index) +head+)
                                     (t +snake+))))
-                (put (+ top fh) left (footer game paused muted) +muted+ t))))))
+                (put (+ top fh) left (footer game paused muted fw) +muted+ t))))))
     (compose rows cols (nreverse items))))
 
 (provide "snake-view")

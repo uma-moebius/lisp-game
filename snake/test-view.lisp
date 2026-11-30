@@ -53,6 +53,9 @@
                    (when (char= command #\H)
                      (destructuring-bind (line column) params
                        (setf row (1- line) col (1- column))))
+                   (when (char= command #\K)
+                     (loop for x from col below *cols*
+                           do (setf (aref screen row x) #\Space)))
                    (setf index next))
                  (progn
                    (when (and (< row *rows*) (< col *cols*) (<= 0 row) (<= 0 col))
