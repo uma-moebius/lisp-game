@@ -1,4 +1,4 @@
-# lisp-arcade
+# lisp-game
 
 Common Lisp で書いた端末ゲーム集。
 
