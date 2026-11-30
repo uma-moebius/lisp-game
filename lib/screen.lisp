@@ -4,6 +4,7 @@
    #:+esc+ #:+reset+ #:+erase+
    #:move-to #:visible-length #:clip #:style
    #:make-grid #:grid-put #:grid-text #:grid-string
+   #:frame-top #:frame-bottom
    #:layout #:compose))
 
 (in-package #:screen)
@@ -94,8 +95,35 @@
             (write-char (car cell) out)))
         (write-string +reset+ out)))))
 
+(defun dashes (count)
+  (make-string (max 0 count) :initial-element #\─))
+
+(defun frame-top (width title label)
+  (let* ((inner (- width 2))
+         (left (if title (concatenate 'string "─ " title " ") ""))
+         (right (if label (concatenate 'string " " label " ─") "─"))
+         (fill (- inner (length left) (length right))))
+    (cond ((>= fill 1)
+           (values (concatenate 'string "╭" left (dashes fill) right "╮")
+                   (if title 3 nil)))
+          ((and label (>= (- inner (length right)) 1))
+           (values (concatenate 'string "╭"
+                                (dashes (- inner (length right)))
+                                right "╮")
+                   nil))
+          (t
+           (values (concatenate 'string "╭" (dashes inner) "╮") nil)))))
+
+(defun frame-bottom (width label)
+  (let* ((inner (- width 2))
+         (right (if label (concatenate 'string " " label " ─") "─"))
+         (fill (- inner (length right))))
+    (if (and label (>= fill 1))
+        (concatenate 'string "╰" (dashes fill) right "╯")
+        (concatenate 'string "╰" (dashes inner) "╯"))))
+
 (defun layout (rows cols height width)
-  (values (max 1 (floor (- rows height) 2))
+  (values (max 0 (floor (- rows height) 2))
           (max 0 (floor (- cols width) 2))))
 
 (defun item-limit (rows cols row col text)

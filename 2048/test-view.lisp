@@ -49,6 +49,15 @@
                    (not (find (char chunk 0) "╭├╰│"))))
              (chunks text)))
 
+(defun occurrences (needle text)
+  (loop with count = 0
+        with start = 0
+        for position = (search needle text :start2 start)
+        while position
+        do (incf count)
+           (setf start (1+ position))
+        finally (return count)))
+
 (defun board-dims (text)
   (let ((lines (board-lines text)))
     (values (length lines) (and lines (length (first lines))))))
@@ -128,8 +137,8 @@
          (slide-text (render-slide game trace 1/2 24 40))
          (board-text (lambda (text) (apply #'concatenate 'string (board-lines text)))))
     (ok (not (equalp plain-text slide-text)) "the frame differs while sliding")
-    (ok (= 1 (count #\2 (funcall board-text slide-text))) "the tile is drawn once")
-    (ok (= 1 (count #\2 (funcall board-text plain-text))) "the settled board matches")))
+    (ok (= 1 (occurrences "  2  " (funcall board-text slide-text))) "the tile is drawn once")
+    (ok (= 1 (occurrences "  2  " (funcall board-text plain-text))) "the settled board matches")))
 
 (deftest a-flash-frame-highlights-the-merged-cells
   (let ((text (render-flash (a-game) '((0 . 0)) 24 40)))

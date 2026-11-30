@@ -6,13 +6,14 @@
   (:import-from #:screen
                 #:+esc+ #:+reset+ #:style
                 #:make-grid #:grid-put #:grid-text #:grid-string
+                #:frame-top #:frame-bottom
                 #:layout #:compose)
   (:export #:render #:render-slide #:render-flash #:board-size #:needs-room))
 
 (in-package #:2048-view)
 
 (defparameter +title+ (concatenate 'string +esc+ "[0;1;36m"))
-(defparameter +frame+ (concatenate 'string +esc+ "[0;36m"))
+(defparameter +frame+ (concatenate 'string +esc+ "[0;90m"))
 (defparameter +muted+ (concatenate 'string +esc+ "[0;1;30m"))
 (defparameter +flash+ (concatenate 'string +esc+ "[0;1;48;5;229;38;5;232m"))
 
@@ -110,19 +111,21 @@
                      (make-string width :initial-element #\Space))
                  style))))
 
-(defun draw-borders (metrics grid)
-  (let ((right (1- (metrics-cols metrics)))
-        (bottom (1- (metrics-rows metrics))))
-    (dotimes (col (metrics-cols metrics))
-      (grid-put grid 0 col #\─ +frame+)
-      (grid-put grid bottom col #\─ +frame+))
-    (grid-put grid 0 0 #\╭ +frame+)
-    (grid-put grid 0 right #\╮ +frame+)
-    (grid-put grid bottom 0 #\╰ +frame+)
-    (grid-put grid bottom right #\╯ +frame+)
+(defun draw-borders (metrics grid score best)
+  (let* ((width (metrics-cols metrics))
+         (bottom (1- (metrics-rows metrics)))
+         (title "2 0 4 8"))
+    (multiple-value-bind (top title-col)
+        (frame-top width title (format nil "Score: ~d" score))
+      (grid-text grid 0 0 top +frame+)
+      (when title-col
+        (grid-text grid 0 title-col title +title+)))
+    (grid-text grid bottom 0
+               (frame-bottom width (when (plusp best) (format nil "Best: ~d" best)))
+               +frame+)
     (loop for row from 1 below bottom
           do (grid-put grid row 0 #\│ +frame+)
-             (grid-put grid row right #\│ +frame+)))
+             (grid-put grid row (1- width) #\│ +frame+)))
   grid)
 
 (defun tile-grid (metrics game &key (blank '()) (highlight '())
@@ -139,9 +142,10 @@
                                :style (cdr (assoc key highlight :test #'equal)))))
   grid)
 
-(defun board-grid (metrics game &key (blank '()) (highlight '()))
+(defun board-grid (metrics game best &key (blank '()) (highlight '()))
   (draw-borders metrics
-                (tile-grid metrics game :blank blank :highlight highlight)))
+                (tile-grid metrics game :blank blank :highlight highlight)
+                (game-score game) best))
 
 (defun footer-prefix (game &optional (compact nil))
   (cond ((game-dead game)
@@ -159,23 +163,12 @@
                                short-undo " · R · Q")))
     (if (<= (length full) available) full compact)))
 
-(defun render-grid (metrics grid game rows cols top left best)
-  (let* ((width (metrics-cols metrics))
-         (title "2 0 4 8")
-         (score (format nil "Score: ~d" (game-score game)))
-         (hints (footer game width))
-         (score-col (- (+ left width) (length score)))
-         (best-text (when (plusp best) (format nil "Best: ~d" best)))
-         (best-col (and best-text (- score-col 3 (length best-text))))
-         (items '()))
+(defun render-grid (metrics grid game rows cols top left)
+  (let ((hints (footer game (metrics-cols metrics)))
+        (items '()))
     (flet ((put (row col text style &optional clear)
              (push (list :row row :col col :text text :style style :clear clear)
                    items)))
-      (put (1- top) 0 "" "" t)
-      (put (1- top) left title +title+)
-      (put (1- top) score-col score +frame+)
-      (when (and best-col (>= best-col (+ left (length title) 2)))
-        (put (1- top) best-col best-text +muted+))
       (push (list :raw t :text (grid-string grid top left)) items)
       (put (+ top (metrics-rows metrics)) left hints +muted+ t))
     (compose rows cols (nreverse items))))
@@ -185,22 +178,23 @@
     (if (null metrics)
         (needs-room)
         (multiple-value-bind (top left)
-            (layout rows cols (metrics-rows metrics) (metrics-cols metrics))
-          (render-grid metrics (board-grid metrics game)
-                       game rows cols top left best)))))
+            (layout rows cols (1+ (metrics-rows metrics)) (metrics-cols metrics))
+          (render-grid metrics (board-grid metrics game best)
+                       game rows cols top left)))))
 
 (defun render-slide (game trace progress rows cols &key (best 0))
   (let ((metrics (choose-metrics rows cols)))
     (if (null metrics)
         (needs-room)
         (multiple-value-bind (top left)
-            (layout rows cols (metrics-rows metrics) (metrics-cols metrics))
+            (layout rows cols (1+ (metrics-rows metrics)) (metrics-cols metrics))
           (let* ((blank (remove-duplicates
                          (append (mapcar (lambda (move) (getf move :from)) trace)
                                  (mapcar (lambda (move) (getf move :to)) trace))
                          :test #'equal))
                  (grid (draw-borders metrics
-                                     (tile-grid metrics game :blank blank))))
+                                     (tile-grid metrics game :blank blank)
+                                     (game-score game) best)))
             (dolist (move trace)
               (let* ((from (getf move :from))
                      (to (getf move :to))
@@ -210,16 +204,16 @@
                                    (- (cdr to) (cdr from)) progress))))
                 (draw-tile metrics grid (car from) (cdr from) (getf move :value)
                            :dx dx :dy dy)))
-            (render-grid metrics grid game rows cols top left best))))))
+            (render-grid metrics grid game rows cols top left))))))
 
 (defun render-flash (game cells rows cols &key (best 0))
   (let ((metrics (choose-metrics rows cols)))
     (if (null metrics)
         (needs-room)
         (multiple-value-bind (top left)
-            (layout rows cols (metrics-rows metrics) (metrics-cols metrics))
+            (layout rows cols (1+ (metrics-rows metrics)) (metrics-cols metrics))
           (let ((highlight (mapcar (lambda (cell) (cons cell +flash+)) cells)))
-            (render-grid metrics (board-grid metrics game :highlight highlight)
-                         game rows cols top left best))))))
+            (render-grid metrics (board-grid metrics game best :highlight highlight)
+                         game rows cols top left))))))
 
 (provide "2048-view")

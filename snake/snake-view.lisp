@@ -3,7 +3,7 @@
 
 (defpackage #:snake-view
   (:use #:cl #:snake-core)
-  (:import-from #:screen #:+esc+ #:layout #:compose)
+  (:import-from #:screen #:+esc+ #:layout #:compose #:frame-top #:frame-bottom)
   (:export #:render))
 
 (in-package #:snake-view)
@@ -14,15 +14,14 @@
  (ftype (function (game fixnum fixnum boolean boolean) string) render))
 
 (defparameter +title+ (concatenate 'string +esc+ "[1;36m"))
-(defparameter +frame+ (concatenate 'string +esc+ "[36m"))
+(defparameter +frame+ (concatenate 'string +esc+ "[0;90m"))
 (defparameter +snake+ (concatenate 'string +esc+ "[32m"))
 (defparameter +head+ (concatenate 'string +esc+ "[1;32m"))
 (defparameter +food+ (concatenate 'string +esc+ "[31m"))
 (defparameter +muted+ (concatenate 'string +esc+ "[1;30m"))
 
 (defparameter +heading+ "S N A K E")
-(defparameter +dash-h+ #\╍)
-(defparameter +dash-v+ "╏")
+(defparameter +edge+ "│")
 (defparameter +block+ "■")
 (defparameter +pellet+ "●")
 
@@ -56,22 +55,27 @@
              (height (board-height board))
              (fw (+ (* width +cell-cols+) 2))
              (fh (+ height 2)))
-        (if (or (< cols fw) (< rows (+ fh 3)))
+        (if (or (< cols fw) (< rows (+ fh 2)))
             (put 0 0 "pane too small — R restarts, Q quits" +muted+)
-            (multiple-value-bind (top left) (layout rows cols fh fw)
-              (let ((score (format nil "Score: ~d" (game-score game)))
-                    (bar (make-string (* width +cell-cols+) :initial-element +dash-h+)))
-                (put (1- top) left "" +frame+ t)
-                (put (1- top) left +heading+ +title+)
-                (put (1- top) (- (+ left fw) (length score)) score +frame+)
-                (put top left (concatenate 'string "╭" bar "╮") +frame+)
-                (put (+ top fh -1) left (concatenate 'string "╰" bar "╯") +frame+)
+            (multiple-value-bind (top left) (layout rows cols (1+ fh) fw)
+              (let ((score (format nil "Score: ~d" (game-score game))))
+                (multiple-value-bind (top-line title-col)
+                    (frame-top fw +heading+ score)
+                  (if title-col
+                      (progn
+                        (put top left (subseq top-line 0 title-col) +frame+)
+                        (put top (+ left title-col) +heading+ +title+)
+                        (put top (+ left title-col (length +heading+))
+                             (subseq top-line (+ title-col (length +heading+)))
+                             +frame+))
+                      (put top left top-line +frame+)))
+                (put (+ top fh -1) left (frame-bottom fw nil) +frame+)
                 (loop for y from 1 below (1- fh)
                       do (put (+ top y) left
-                              (concatenate 'string +dash-v+
+                              (concatenate 'string +edge+
                                            (make-string (* width +cell-cols+)
                                                         :initial-element #\Space)
-                                           +dash-v+)
+                                           +edge+)
                               +frame+))
                 (dolist (food (game-foods game))
                   (put (+ top 1 (point-y food))
