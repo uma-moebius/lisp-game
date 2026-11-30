@@ -1,0 +1,8 @@
+# macOS
+.DS_Store
+
+# ビルド生成物（just shim で作り直す）
+audio-shim.dylib
+
+# SBCL
+*.fasl

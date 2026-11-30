@@ -1,0 +1,23 @@
+# レシピ一覧
+default:
+    @just --list
+
+# 音のシムをビルドする
+shim:
+    clang -shared -O2 -o audio-shim.dylib audio-shim.c -framework AudioToolbox
+
+# 遊ぶ（引数は snake へそのまま渡る）
+play *args: shim
+    nix shell nixpkgs#sbcl --command sbcl --script main.lisp {{args}}
+
+# テスト（純粋核の法則 + 実際に鳴るか）
+test: shim
+    nix shell nixpkgs#sbcl --command sbcl --script test.lisp
+
+# 型チェック（safety 3 で全ファイルを読み込む）
+check: shim
+    nix shell nixpkgs#sbcl --command sbcl --eval '(declaim (optimize (safety 3) (debug 2)))' --non-interactive --eval '(load "snake.lisp")' --eval '(load "test.lisp")'
+
+# 効果音を作り直す
+sounds:
+    nix shell nixpkgs#sbcl --command sbcl --script make-sounds.lisp
