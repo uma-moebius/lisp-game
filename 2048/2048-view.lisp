@@ -159,20 +159,22 @@
           (write-char (car cell) out)))
       (write-string +reset+ out))))
 
+(defun footer-prefix (game &optional (compact nil))
+  (cond ((game-dead game)
+         (if compact "Game over" (format nil "Game over · score ~d" (game-score game))))
+        ((game-won-p game)
+         (if compact "2048!" "2048! · keep going"))
+        (compact "hjkl")
+        (t "hjkl/arrows")))
+
 (defun footer (game cols)
-  (let* ((compact (< cols +compact-cols+))
-         (undo (if (game-previous game) (if compact " · U" " · U undo") "")))
-    (cond ((game-dead game)
-           (if compact
-               (format nil "Game over~a" undo)
-               (format nil "Game over · score ~d~a · R restart · Q quit"
-                       (game-score game) undo)))
-          ((game-won-p game)
-           (if compact
-               (format nil "2048!~a" undo)
-               (format nil "2048! · keep going~a · Q quit" undo)))
-          (compact (format nil "hjkl~a · R · Q" undo))
-          (t (format nil "hjkl / arrows move~a · R restart · Q quit" undo)))))
+  (let* ((undo (if (game-previous game) " · U undo" ""))
+         (short-undo (if (game-previous game) " · U" ""))
+         (full (concatenate 'string (footer-prefix game)
+                            undo " · R restart · Q quit"))
+         (compact (concatenate 'string (footer-prefix game t)
+                               short-undo " · R · Q")))
+    (if (<= (length full) cols) full compact)))
 
 (defun needs-room ()
   (format nil "need ~dx~d" +board-cols+ (+ +board-rows+ 2)))
