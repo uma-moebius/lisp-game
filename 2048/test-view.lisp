@@ -87,6 +87,31 @@
                          :previous (list (make-board) 0))))
     (ok (search "U undo" (render game 24 40)) "undo hint")))
 
+(deftest a-slide-frame-keeps-the-board-shape
+  (let* ((game (a-game))
+         (trace (list (list :from '(0 . 0) :to '(3 . 0) :value 2 :merged nil))))
+    (dolist (progress '(0 1/2 1))
+      (let* ((text (render-slide game trace progress 24 40))
+             (widths (mapcar #'length (board-lines text))))
+        (ok (= 13 (length widths)) "borders and content lines")
+        (ok (apply #'= widths) "aligned")
+        (ok (search "Score" text) "header kept")))))
+
+(deftest a-slide-frame-repeats-the-moving-tile
+  (let* ((game (a-game))
+         (trace (list (list :from '(0 . 0) :to '(3 . 0) :value 2 :merged nil)))
+         (plain-text (render game 24 40))
+         (slide-text (render-slide game trace 1/2 24 40))
+         (board-text (lambda (text) (apply #'concatenate 'string (board-lines text)))))
+    (ok (not (equalp plain-text slide-text)) "the frame differs while sliding")
+    (ok (= 1 (count #\2 (funcall board-text slide-text))) "the tile is drawn once")
+    (ok (= 1 (count #\2 (funcall board-text plain-text))) "the settled board matches")))
+
+(deftest a-flash-frame-highlights-the-merged-cells
+  (let ((text (render-flash (a-game) '((0 . 0)) 24 40)))
+    (ok (search "Score" text) "header kept")
+    (ok (= 13 (length (board-lines text))) "aligned")))
+
 (deftest the-footer-follows-the-game-state
   (ok (search "hjkl" (render (a-game) 24 40)) "playing")
   (ok (search "Game over" (render (a-game :dead t) 24 40)) "dead"))

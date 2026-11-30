@@ -183,6 +183,41 @@
         (ok (not more) "second undo refused")
         (ok= (board-cells (game-board once)) (board-cells (game-board twice)) "board kept")))))
 
+(deftest a-move-records-where-each-tile-went
+  (let ((board (board-of '(0 2 0 4) '(0 0 0 0) '(0 0 0 0) '(0 0 0 0))))
+    (multiple-value-bind (next gain moved trace) (move-traced board :left)
+      (declare (ignore next gain moved))
+      (ok= 2 (length trace) "one entry per tile")
+      (let ((two (find 2 trace :key (lambda (move) (getf move :value)) :test #'=))
+            (four (find 4 trace :key (lambda (move) (getf move :value)) :test #'=)))
+        (ok= '(:from (1 . 0) :to (0 . 0) :value 2 :merged nil) two "2 moves left")
+        (ok= '(:from (3 . 0) :to (1 . 0) :value 4 :merged nil) four "4 moves left")))))
+
+(deftest a-merge-records-the-arriving-tile
+  (let ((board (board-of '(2 0 0 2) '(0 0 0 0) '(0 0 0 0) '(0 0 0 0))))
+    (multiple-value-bind (next gain moved trace) (move-traced board :left)
+      (declare (ignore next moved))
+      (ok= 4 gain "merge value")
+      (ok= 1 (length trace) "only the tile that travels is traced")
+      (ok= '(:from (3 . 0) :to (0 . 0) :value 2 :merged t) (first trace)
+           "the arriving tile lands on the merge cell"))))
+
+(deftest traces-follow-the-direction
+  (let ((board (board-of '(2 0 0 0) '(0 0 0 0) '(0 0 0 0) '(0 0 0 0))))
+    (multiple-value-bind (next gain moved trace) (move-traced board :right)
+      (declare (ignore next gain moved))
+      (ok= '(:from (0 . 0) :to (3 . 0) :value 2 :merged nil) (first trace) "right"))
+    (multiple-value-bind (next gain moved trace) (move-traced board :down)
+      (declare (ignore next gain moved))
+      (ok= '(:from (0 . 0) :to (0 . 3) :value 2 :merged nil) (first trace) "down"))))
+
+(deftest a-still-board-has-no-trace
+  (let ((board (board-of '(2 4 0 0) '(0 0 0 0) '(0 0 0 0) '(0 0 0 0))))
+    (multiple-value-bind (next gain moved trace) (move-traced board :left)
+      (declare (ignore next gain))
+      (ok (not moved) "not moved")
+      (ok= '() trace "no trace"))))
+
 (deftest random-play-keeps-invariants
   (let ((game (new-game (spawner (make-random-state t))))
         (rng (make-random-state t))

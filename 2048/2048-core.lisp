@@ -4,7 +4,7 @@
    #:+size+ #:+target+
    #:board #:board-p #:make-board #:empty-board #:board-cells #:tile
    #:board-rows #:rows->board #:board-empty-indices #:board-full-p
-   #:board-has-p #:can-move-p #:slide-line #:move
+   #:board-has-p #:can-move-p #:slide-line #:move #:move-traced
    #:generator #:game #:game-p #:make-game #:game-board #:game-score #:game-dead
    #:game-previous #:game-won-p #:new-game #:move-game #:undo #:spawn #:spawner))
 
@@ -26,10 +26,11 @@
  (ftype (function (board) boolean) board-full-p)
  (ftype (function (board fixnum) boolean) board-has-p)
  (ftype (function (board) boolean) can-move-p)
- (ftype (function (list) (values list fixnum boolean)) slide-line)
+ (ftype (function (list) (values list fixnum boolean list)) slide-line)
+ (ftype (function (board direction) (values board fixnum boolean list)) move-traced)
  (ftype (function (board direction) (values board fixnum boolean)) move)
  (ftype (function (board generator) (values board boolean)) spawn)
- (ftype (function (game direction generator) (values game boolean)) move-game)
+ (ftype (function (game direction generator) (values game boolean fixnum list)) move-game)
  (ftype (function (random-state) generator) spawner))
 
 (defun empty-board ()
@@ -75,22 +76,27 @@
 
 ;;; 1 行を左へ畳む。同じ値は 1 回だけ合体する（[2 2 2 2] -> [4 4 0 0]）。
 
-(defun merge-line (tiles)
-  (if (endp tiles)
-      (values '() 0)
-      (let ((head (first tiles)))
-        (if (and (rest tiles) (= head (second tiles)))
-            (let ((value (* 2 head)))
-              (multiple-value-bind (rest-line rest-gain) (merge-line (cddr tiles))
-                (values (cons value rest-line) (+ value rest-gain))))
-            (multiple-value-bind (rest-line rest-gain) (merge-line (rest tiles))
-              (values (cons head rest-line) rest-gain))))))
-
 (defun slide-line (line)
-  (multiple-value-bind (merged gain) (merge-line (remove 0 line))
-    (let ((new (append merged
-                       (make-list (- +size+ (length merged)) :initial-element 0))))
-      (values new gain (not (equal line new))))))
+  (let ((slots '())
+        (gain 0)
+        (moves '()))
+    (loop for value in line
+          for from from 0
+          when (plusp value)
+            do (let ((last (first slots)))
+                 (cond ((and last (= value (first last)) (not (second last)))
+                        (setf (first last) (* 2 value)
+                              (second last) t)
+                        (incf gain (* 2 value))
+                        (push (list from (1- (length slots)) value t) moves))
+                       (t
+                        (push (list value nil) slots)
+                        (push (list from (1- (length slots)) value nil) moves)))))
+    (let ((new (make-list +size+ :initial-element 0)))
+      (loop for slot in (nreverse slots)
+            for target from 0
+            do (setf (nth target new) (first slot)))
+      (values new gain (not (equal line new)) (nreverse moves)))))
 
 (defun transpose (rows)
   (loop for x below +size+
@@ -110,16 +116,41 @@
     (:up (transpose rows))
     (:down (transpose (mapcar #'reverse rows)))))
 
-(defun move (board direction)
+(defun place (direction line index)
+  "畳む向きの座標 (line, index) を盤の座標 (x . y) に戻す。"
+  (ecase direction
+    (:left (cons index line))
+    (:right (cons (- (1- +size+) index) line))
+    (:up (cons line index))
+    (:down (cons line (- (1- +size+) index)))))
+
+(defun move-traced (board direction)
   (let ((gain 0)
-        (lines '()))
-    (dolist (line (orient (board-rows board) direction))
-      (multiple-value-bind (new line-gain moved) (slide-line line)
-        (declare (ignore moved))
-        (push new lines)
-        (incf gain line-gain)))
+        (lines '())
+        (trace '()))
+    (loop for line in (orient (board-rows board) direction)
+          for line-index from 0
+          do (multiple-value-bind (new line-gain moved moves) (slide-line line)
+               (declare (ignore moved))
+               (push new lines)
+               (incf gain line-gain)
+               (dolist (move moves)
+                 (destructuring-bind (from to value merged) move
+                   (when (or merged (/= from to))
+                     (push (list :from (place direction line-index from)
+                                 :to (place direction line-index to)
+                                 :value value
+                                 :merged merged)
+                           trace))))))
     (let ((next (rows->board (unorient (nreverse lines) direction))))
-      (values next gain (not (equalp (board-cells board) (board-cells next)))))))
+      (values next gain
+              (not (equalp (board-cells board) (board-cells next)))
+              (nreverse trace)))))
+
+(defun move (board direction)
+  (multiple-value-bind (next gain moved trace) (move-traced board direction)
+    (declare (ignore trace))
+    (values next gain moved)))
 
 (defstruct (game (:constructor make-game (&key (board (make-board)) (score 0) (dead nil)
                                              (previous nil))))
@@ -156,10 +187,10 @@
 
 (defun move-game (game direction generate)
   (if (game-dead game)
-      (values game nil)
-      (multiple-value-bind (board gain moved) (move (game-board game) direction)
+      (values game nil 0 nil)
+      (multiple-value-bind (board gain moved trace) (move-traced (game-board game) direction)
         (if (not moved)
-            (values game nil)
+            (values game nil 0 nil)
             (multiple-value-bind (spawned spawned-p) (spawn board generate)
               (declare (ignore spawned-p))
               (let* ((score (+ gain (game-score game)))
@@ -169,7 +200,7 @@
                             next
                             (make-game :board spawned :score score :dead t
                                        :previous previous))
-                        t)))))))
+                        t gain trace)))))))
 
 (defun undo (game)
   (let ((previous (game-previous game)))

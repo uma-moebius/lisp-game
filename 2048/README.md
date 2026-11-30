@@ -1,11 +1,13 @@
 # 2048
 
-端末で遊ぶ 2048（Common Lisp / SBCL）。macOS（Apple Silicon）で動く。Nix を使う。
+端末で遊ぶ 2048（Common Lisp / SBCL）。macOS（Apple Silicon）で動く。Nix と clang を使う。
 
 ```sh
-just play              # 遊ぶ
+just play              # 遊ぶ（タイルが滑って合体する）
 just play --seed 42    # 同じ並びで遊ぶ
+just play --mute       # 音を切る
 just test              # テスト
+just sounds            # 効果音を作り直す
 ```
 
 | キー | 動作 |
@@ -17,3 +19,16 @@ just test              # テスト
 
 同じ数字がぶつかると 1 回だけ合体する。2048 を作るとクリア（その後も続けられる）。
 動かせなくなったら終了（`Space` でもリスタート）。
+
+## 音
+
+`sounds/` の 14 個の WAV は `make-sounds.lisp` で合成している（`just sounds`）。
+
+| 音 | いつ鳴るか |
+| --- | --- |
+| `tick` | 何も合体しなかった手（小さく） |
+| `merge-0` 〜 `merge-10` | 合体。合体後の値が大きいほど高い音（C4 ペンタトニック〜C6） |
+| `over` | 動かせなくなったとき |
+| `win` | 2048 に初めて届いたとき |
+
+再生は `lib/audio-shim.c`（AudioToolbox の AudioQueue）。
