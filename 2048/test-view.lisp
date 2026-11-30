@@ -49,6 +49,10 @@
                    (not (find (char chunk 0) "╭├╰│"))))
              (chunks text)))
 
+(defun board-dims (text)
+  (let ((lines (board-lines text)))
+    (values (length lines) (and lines (length (first lines))))))
+
 (defun a-game (&key (score 0) (dead nil))
   (make-game :board (rows->board '((2 0 0 0) (0 4 0 0) (0 0 8 0) (0 0 0 16)))
              :score score
@@ -68,9 +72,28 @@
 (deftest every-board-line-has-the-same-width
   (let* ((text (render (a-game) 24 40))
          (widths (mapcar #'length (board-lines text))))
-    (ok (= 13 (length widths)) "borders and content lines")
-    (ok (apply #'= widths) "all lines align")
-    (ok (= 21 (first widths)) "board is 21 columns")))
+    (multiple-value-bind (cols rows) (board-size 24 40)
+      (ok (= rows (length widths)) "borders and content lines")
+      (ok (apply #'= widths) "all lines align")
+      (ok (= cols (first widths)) "board matches the pane"))))
+
+(deftest the-board-grows-with-the-pane
+  (multiple-value-bind (cols rows) (board-size 15 24)
+    (ok= (list 24 13) (list cols rows) "small pane"))
+  (multiple-value-bind (cols rows) (board-size 19 32)
+    (ok= (list 32 17) (list cols rows) "medium pane"))
+  (multiple-value-bind (cols rows) (board-size 23 40)
+    (ok= (list 40 21) (list cols rows) "large pane"))
+  (ok (null (board-size 14 24)) "too short")
+  (ok (null (board-size 30 20)) "too narrow"))
+
+(deftest the-board-stays-square
+  (dolist (pane '((15 24) (19 32) (23 40) (27 48) (31 56)))
+    (destructuring-bind (rows cols) pane
+      (multiple-value-bind (width height) (board-size rows cols)
+        (ok width "fits")
+        (ok (= height (+ 5 (/ (- width 8) 2)))
+            (format nil "~dx~d is square" rows cols))))))
 
 (deftest a-small-pane-asks-for-room
   (let ((text (render (a-game) 8 20)))
@@ -93,8 +116,9 @@
     (dolist (progress '(0 1/2 1))
       (let* ((text (render-slide game trace progress 24 40))
              (widths (mapcar #'length (board-lines text))))
-        (ok (= 13 (length widths)) "borders and content lines")
-        (ok (apply #'= widths) "aligned")
+        (multiple-value-bind (cols rows) (board-size 24 40)
+          (ok (= rows (length widths)) "borders and content lines")
+          (ok (= cols (first widths)) "aligned"))
         (ok (search "Score" text) "header kept")))))
 
 (deftest a-slide-frame-repeats-the-moving-tile
@@ -110,7 +134,10 @@
 (deftest a-flash-frame-highlights-the-merged-cells
   (let ((text (render-flash (a-game) '((0 . 0)) 24 40)))
     (ok (search "Score" text) "header kept")
-    (ok (= 13 (length (board-lines text))) "aligned")))
+    (multiple-value-bind (cols rows) (board-size 24 40)
+      (multiple-value-bind (lines width) (board-dims text)
+        (ok (= rows lines) "aligned")
+        (ok (= cols width) "same width")))))
 
 (deftest the-footer-follows-the-game-state
   (ok (search "hjkl" (render (a-game) 24 40)) "playing")
@@ -122,6 +149,11 @@
 
 (deftest large-tiles-stay-inside-their-cell
   (let* ((game (make-game :board (rows->board '((131072 0 0 0) (0 0 0 0) (0 0 0 0) (0 0 0 0)))))
-         (text (render game 24 40)))
-    (ok (search "131k" text) "compacted")
-    (ok (= 13 (length (board-lines text))) "still aligned")))
+         (narrow (render game 15 24))
+         (wide (render game 24 40)))
+    (ok (search "131k" narrow) "compacted when the tile is small")
+    (ok (search "131072" wide) "full number when the tile is wide")
+    (multiple-value-bind (cols rows) (board-size 15 24)
+      (multiple-value-bind (lines width) (board-dims narrow)
+        (ok (= rows lines) "still aligned")
+        (ok (= cols width) "same width")))))
