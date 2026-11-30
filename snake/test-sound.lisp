@@ -1,5 +1,6 @@
 (require "snake-core" (merge-pathnames "snake-core.lisp" *load-truename*))
 (require "snake-sound" (merge-pathnames "snake-sound.lisp" *load-truename*))
+(require "audio" (merge-pathnames "../lib/audio.lisp" *load-truename*))
 (require "test-kit" (merge-pathnames "../lib/test-kit.lisp" *load-truename*))
 
 (defpackage #:snake-sound/test
@@ -14,8 +15,7 @@
   (coerce (/ (get-internal-real-time) internal-time-units-per-second) 'double-float))
 
 (defun released ()
-  (sb-alien:alien-funcall
-   (sb-alien:extern-alien "snake_audio_released" (function sb-alien:int))))
+  (audio:released))
 
 (deftest a-missing-shim-is-silent
   (let ((sfx (open-sfx #p"/nonexistent/")))

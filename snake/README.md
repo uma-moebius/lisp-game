@@ -1,4 +1,4 @@
-# snake-game
+# snake
 
 端末で遊ぶスネーク（Common Lisp / SBCL）。macOS（Apple Silicon）で動く。Nix と clang を使う。
 

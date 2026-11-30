@@ -2,12 +2,12 @@
 default:
     @just --list
 
-# 音のシムをビルドする
-shim:
-    clang -shared -O2 -o audio-shim.dylib audio-shim.c -framework AudioToolbox
+# 音のシムをビルドする（lib のものを共有）
+audio:
+    clang -shared -O2 -o ../lib/audio-shim.dylib ../lib/audio-shim.c -framework AudioToolbox
 
 # 遊ぶ（引数は snake へそのまま渡る）
-play *args: shim
+play *args: audio
     nix shell nixpkgs#sbcl --command sbcl --script main.lisp {{args}}
 
 # コアを読み込んだ REPL を開く
@@ -15,11 +15,11 @@ repl:
     nix shell nixpkgs#sbcl --command sbcl --load snake-core.lisp --eval '(in-package "SNAKE-CORE")'
 
 # テスト（純粋核の法則 + 実際に鳴るか）
-test: shim
+test: audio
     nix shell nixpkgs#sbcl --command sbcl --script test.lisp
 
 # 型チェック（safety 3 で全ファイルを読み込む）
-check: shim
+check: audio
     nix shell nixpkgs#sbcl --command sbcl --eval '(declaim (optimize (safety 3) (debug 2)))' --non-interactive --eval '(load "snake.lisp")' --eval '(load "test.lisp")'
 
 # 効果音を作り直す

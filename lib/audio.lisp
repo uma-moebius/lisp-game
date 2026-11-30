@@ -1,6 +1,6 @@
 (defpackage #:audio
   (:use #:cl)
-  (:export #:audio #:open-audio #:close-audio #:play #:ready-p #:with-audio))
+  (:export #:audio #:open-audio #:close-audio #:play #:ready-p #:released #:with-audio))
 
 (in-package #:audio)
 
@@ -28,6 +28,12 @@
   (sb-alien:alien-funcall
    (sb-alien:extern-alien "audio_play" (function sb-alien:int sb-alien:int))
    slot))
+
+(defun released ()
+  (or (ignore-errors
+        (sb-alien:alien-funcall
+         (sb-alien:extern-alien "audio_released" (function sb-alien:int))))
+      0))
 
 (defun close-shim ()
   (sb-alien:alien-funcall
