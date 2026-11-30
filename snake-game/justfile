@@ -10,6 +10,10 @@ shim:
 play *args: shim
     nix shell nixpkgs#sbcl --command sbcl --script main.lisp {{args}}
 
+# コアを読み込んだ REPL を開く
+repl:
+    nix shell nixpkgs#sbcl --command sbcl --load snake-core.lisp --eval '(in-package "SNAKE-CORE")'
+
 # テスト（純粋核の法則 + 実際に鳴るか）
 test: shim
     nix shell nixpkgs#sbcl --command sbcl --script test.lisp

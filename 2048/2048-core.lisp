@@ -55,6 +55,9 @@
   (loop for y below +size+
         collect (loop for x below +size+ collect (tile board y x))))
 
+(defmethod print-object ((board board) stream)
+  (format stream "#<BOARD~%~{  ~{~d~^ ~}~^~%~}>" (board-rows board)))
+
 (defun board-empty-indices (board)
   (loop for index below +cells+
         unless (plusp (aref (board-cells board) index)) collect index))

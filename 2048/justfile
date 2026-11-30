@@ -10,6 +10,10 @@ audio:
 play *args: audio
     nix shell nixpkgs#sbcl --command sbcl --script main.lisp {{args}}
 
+# コアを読み込んだ REPL を開く
+repl:
+    nix shell nixpkgs#sbcl --command sbcl --load 2048-core.lisp --eval '(in-package "2048-CORE")'
+
 # テスト（畳み込みの法則 + 描画）
 test:
     nix shell nixpkgs#sbcl --command sbcl --script test.lisp

@@ -23,6 +23,20 @@ just sounds            # 効果音を作り直す
 盤はペインの大きさに合わせて広がる（タイル幅 = 高さ × 2 で正方形、横の隙間 2 桁 =
 縦の隙間 1 行）。最小は 21×15。
 
+## REPL で触る
+
+```lisp
+$ just repl
+* (move (rows->board '((2 2 0 0) (0 0 0 0) (0 0 0 0) (0 0 0 0))) :left)
+#<BOARD
+  4 0 0 0
+  0 0 0 0
+  0 0 0 0
+  0 0 0 0>
+4
+T
+```
+
 ## 音
 
 `sounds/` の 14 個の WAV は `make-sounds.lisp` で合成している（`just sounds`）。

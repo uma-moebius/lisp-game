@@ -1,6 +1,6 @@
 # lisp-game
 
-Common Lisp で書いた端末ゲーム集。
+Common Lisp で TUI ゲームを作る。
 
 | ゲーム | 内容 |
 | --- | --- |

@@ -18,4 +18,13 @@ just test               # テスト
 
 壁か自分の胴体に当たると終了。餌を食べると 1 点、胴体が伸びる。
 
+## REPL で触る
+
+```lisp
+$ just repl
+* (let ((game (new-game (make-board :width 10 :height 10) (list (make-point 1 1)))))
+    (game-heading (turn game +up+)))
+(0 . -1)
+```
+
 開発中の注意点は [NOTES.md](NOTES.md)。
