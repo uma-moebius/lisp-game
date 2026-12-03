@@ -3,9 +3,13 @@ default:
     @just --list
 
 # 全ゲームのテスト
-test:
+test: test-lib
     @just -d snake test
     @just -d 2048 test
+
+# 共有ライブラリのテスト
+test-lib:
+    nix shell nixpkgs#sbcl --command sbcl --script lib/test-color.lisp
 
 # 全ゲームの型チェック
 check:
