@@ -11,6 +11,7 @@ test: test-lib
 test-lib:
     nix shell nixpkgs#sbcl --command sbcl --script lib/test-color.lisp
     nix shell nixpkgs#sbcl --command sbcl --script lib/test-term.lisp
+    nix shell nixpkgs#sbcl --command sbcl --script lib/test-synth.lisp
 
 # 全ゲームの型チェック
 check:
