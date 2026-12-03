@@ -104,6 +104,30 @@
     (ok (not (member (make-point 0 0) free :test #'equal)) "excludes (0,0)")
     (ok (not (member (make-point 2 1) free :test #'equal)) "excludes (2,1)")))
 
+(deftest fitted-board-is-logically-square
+  (ok (= 1 (cell-columns 1.0d0)) "square cells")
+  (ok (= 2 (cell-columns 2.0d0)) "2:1 cells")
+  (ok (= 3 (cell-columns 3.0d0)) "3:1 cells")
+  (dolist (aspect '(1.0d0 1.8d0 2.0d0 2.2d0 3.0d0))
+    (let ((board (fitted-board 40 80 aspect)))
+      (ok (= (board-width board) (board-height board))
+          (format nil "~a logical square" aspect))
+      (ok (<= (* (cell-columns aspect) (board-width board)) (- 80 6))
+          (format nil "~a fits width" aspect))
+      (ok (<= (board-height board) (- 40 7))
+          (format nil "~a fits height" aspect))))
+  (let ((narrow (fitted-board 40 30 2.0d0)))
+    (ok (= 12 (board-width narrow)) "narrow width")
+    (ok (= 12 (board-height narrow)) "narrow height")))
+
+(deftest tick-delay-starts-gently
+  (let ((start (tick-delay (make-game :board (board-10) :score 0)))
+        (late (tick-delay (make-game :board (board-10) :score 20)))
+        (fastest (tick-delay (make-game :board (board-10) :score 100))))
+    (ok (<= start 0.135) "start")
+    (ok (>= fastest 0.085) "floor")
+    (ok (< late start) "accelerates")))
+
 (deftest larger-board-holds-more-pellets
   (ok (> (pellet-count (make-board :width 48 :height 24))
          (pellet-count (make-board :width 12 :height 8)))

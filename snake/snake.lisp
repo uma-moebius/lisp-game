@@ -1,6 +1,8 @@
 (require "snake-core" (merge-pathnames "snake-core.lisp" *load-truename*))
 (require "snake-session" (merge-pathnames "snake-session.lisp" *load-truename*))
 (require "snake-view" (merge-pathnames "snake-view.lisp" *load-truename*))
+(require "color" (merge-pathnames "../lib/color.lisp" *load-truename*))
+(require "theme" (merge-pathnames "../lib/theme.lisp" *load-truename*))
 (require "term" (merge-pathnames "../lib/term.lisp" *load-truename*))
 (require "snake-sound" (merge-pathnames "snake-sound.lisp" *load-truename*))
 
@@ -12,36 +14,58 @@
 
 (declaim
  (ftype (function () double-float) now)
- (ftype (function (snake-session:session fixnum fixnum) string) render-frame)
- (ftype (function (term:terminal snake-sound:sfx snake-session:session) t) drive)
- (ftype (function (t t boolean) t) run)
+ (ftype (function (snake-session:session fixnum fixnum real double-float) string)
+        render-frame)
+ (ftype (function (term:terminal snake-sound:sfx snake-session:session double-float)
+                  snake-session:session)
+        drive)
+ (ftype (function (t t boolean) snake-session:session) run)
  (ftype (function (list) (values fixnum fixnum t boolean)) parse-args)
  (ftype (function () t) main))
 
 (defun now ()
   (coerce (/ (get-internal-real-time) internal-time-units-per-second) 'double-float))
 
-(defun render-frame (session rows cols)
+(defun render-frame (session rows cols time aspect)
   (snake-view:render (snake-session:session-game session)
                      rows cols
                      (snake-session:session-paused session)
-                     (snake-session:session-muted session)))
+                     (snake-session:session-muted session)
+                     :time time
+                     :aspect aspect))
 
-(defun drive (tty sound session)
-  (loop
-    (multiple-value-bind (rows cols) (term:size)
-      (multiple-value-bind (next cues)
-          (snake-session:step-session session (term:read-key 16) rows cols (now))
-        (setf session next)
-        (snake-sound:sfx-set sound (not (snake-session:session-muted session)))
-        (map nil (lambda (cue) (snake-sound:sfx-play sound cue)) cues)
-        (when (snake-session:session-done-p session)
-          (return nil))
-        (term:present tty (render-frame session rows cols))))))
+(defun drive (tty sound session aspect)
+  (let ((last-rows 0)
+        (last-cols 0))
+    (loop
+      (multiple-value-bind (rows cols) (term:size)
+        (when (or (/= rows last-rows) (/= cols last-cols))
+          (setf last-rows rows
+                last-cols cols
+                aspect (term:cell-aspect)))
+        (let ((time (now)))
+          (multiple-value-bind (next cues)
+              (snake-session:step-session session (term:read-key 16) rows cols time
+                                          :aspect aspect)
+            (setf session next)
+            (snake-sound:sfx-set sound (not (snake-session:session-muted session)))
+            (map nil (lambda (cue) (snake-sound:sfx-play sound cue)) cues)
+            (when (snake-session:session-done-p session)
+              (return session))
+            (term:present tty (render-frame session rows cols time aspect))))))))
 
 (defun run (board seed muted)
   (term:with-terminal (tty)
-    (let ((sound (snake-sound:open-sfx)))
+    (let* ((color:*depth* (term:terminal-color-depth tty))
+           (theme:*theme* (theme:from-background
+                           (term:terminal-background tty)
+                           :foreground (term:terminal-foreground tty)
+                           :accent (term:terminal-accent tty)
+                           :warm (term:terminal-warm tty)
+                           :muted (term:terminal-muted tty)
+                           :danger (term:terminal-danger tty)))
+           (aspect (term:terminal-cell-aspect tty))
+           (sound (snake-sound:open-sfx)))
       (unwind-protect
            (multiple-value-bind (rows cols) (term:size)
              (drive tty sound
@@ -51,7 +75,9 @@
                      :muted muted
                      :rows rows
                      :cols cols
-                     :now (now))))
+                     :aspect aspect
+                     :now (now))
+                    aspect))
         (snake-sound:sfx-close sound)))))
 
 (defun parse-args (args)
@@ -74,8 +100,10 @@
                             (make-board :width width :height height))
                            ((or (plusp width) (plusp height))
                             (error "give both -W and -H, or neither")))))
-          (run board seed muted)
-          (sb-ext:exit :code 0)))
+          (let ((session (run board seed muted)))
+            (format t "SNAKE · score ~d~%"
+                    (game-score (snake-session:session-game session)))))
+        (sb-ext:exit :code 0))
     (error (condition)
       (format *error-output* "~a~%" condition)
       (sb-ext:exit :code 1))))

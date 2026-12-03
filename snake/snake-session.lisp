@@ -31,11 +31,15 @@
 (declaim
  (ftype (function (session t) session) handle-key)
  (ftype (function (session) session) restart-game)
- (ftype (function (session fixnum fixnum) session) refit-if-resized)
+ (ftype (function (session fixnum fixnum double-float) session) refit-if-resized)
  (ftype (function (session double-float) (values session list)) advance-clock)
  (ftype (function (&key (:board t) (:rng t) (:muted boolean) (:rows fixnum)
-                         (:cols fixnum) (:now double-float)) session) start-session)
- (ftype (function (session t fixnum fixnum double-float) (values session list)) step-session))
+                         (:cols fixnum) (:now double-float) (:aspect double-float))
+                   session)
+        start-session)
+ (ftype (function (session t fixnum fixnum double-float &key (:aspect double-float))
+                   (values session list))
+        step-session))
 
 (defun restart-game (session)
   (let ((next (copy-session session)))
@@ -65,13 +69,13 @@
                (setf (session-game next) (turn (session-game next) direction))))))
     next))
 
-(defun refit-if-resized (session rows cols)
+(defun refit-if-resized (session rows cols aspect)
   (if (and (= rows (session-rows session)) (= cols (session-cols session)))
       session
       (let ((next (copy-session session)))
         (multiple-value-bind (board game)
             (refit (session-board session) (session-game session)
-                   rows cols (session-spawn session))
+                   rows cols (session-spawn session) aspect)
           (setf (session-board next) board
                 (session-game next) game
                 (session-rows next) rows
@@ -89,9 +93,9 @@
                 (session-next-tick next) (+ now (tick-delay after)))
           (values next (cues before after))))))
 
-(defun start-session (&key board rng muted rows cols now)
+(defun start-session (&key board rng muted rows cols now (aspect 2.0d0))
   (let* ((spawn (spawner rng))
-         (board (or board (fitted-board rows cols))))
+         (board (or board (fitted-board rows cols aspect))))
     (make-session :board board
                   :spawn spawn
                   :game (fresh-game board spawn)
@@ -100,8 +104,8 @@
                   :cols cols
                   :next-tick now)))
 
-(defun step-session (session key rows cols now)
-  (let ((next (refit-if-resized (handle-key session key) rows cols)))
+(defun step-session (session key rows cols now &key (aspect 2.0d0))
+  (let ((next (refit-if-resized (handle-key session key) rows cols aspect)))
     (if (>= now (session-next-tick next))
         (advance-clock next now)
         (values next nil))))

@@ -109,3 +109,37 @@
       (ok= (screen-lines (screen-after (list (frame dead))))
            (screen-lines (screen-after (list (frame game) (frame dead))))
            "game over"))))
+
+(deftest a-straight-snake-is-a-block
+  (let ((lines (screen-lines (screen-after (list (frame (a-game)))))))
+    (ok (some (lambda (line) (search "██████••" line)) lines)
+        "body blocks and eyes")))
+
+(deftest the-head-has-eyes-and-no-arrow
+  (let* ((game (a-game))
+         (lines (screen-lines (screen-after (list (frame game))))))
+    (ok (some (lambda (line) (search "••" line)) lines) "eyes")
+    (ok (not (some (lambda (line)
+                     (some (lambda (glyph) (search glyph line))
+                           '("▶" "◀" "▲" "▼")))
+                   lines))
+        "no arrow")))
+
+(deftest the-head-leads-the-body
+  (let* ((game (a-game))
+         (lines (screen-lines (screen-after (list (frame game))))))
+    (ok (some (lambda (line) (search "••" line)) lines) "head")
+    (ok (some (lambda (line) (search "██████" line)) lines) "body")))
+
+(deftest the-head-touches-the-wall
+  (let* ((snake (list (make-point 9 5) (make-point 8 5)
+                      (make-point 7 5) (make-point 6 5)))
+         (game (a-game :snake snake))
+         (lines (screen-lines (screen-after (list (frame game))))))
+    (ok (some (lambda (line) (search "••│" line)) lines) "right edge")))
+
+(deftest food-is-a-circle
+  (let* ((game (a-game :snake (list (make-point 5 5))
+                       :foods (list (make-point 1 1))))
+         (lines (screen-lines (screen-after (list (frame game))))))
+    (ok (some (lambda (line) (search "●" line)) lines) "circle")))

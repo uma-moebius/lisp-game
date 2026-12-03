@@ -1,10 +1,11 @@
 (defpackage #:snake-core
   (:use #:cl)
   (:export
-   #:+up+ #:+down+ #:+left+ #:+right+ #:+cell-cols+
+   #:+up+ #:+down+ #:+left+ #:+right+
    #:point #:direction #:spawn #:make-point #:point-x #:point-y
    #:board #:board-p #:make-board #:board-width #:board-height
-   #:board-contains-p #:board-cells #:free-cells #:fitted-board #:pellet-count
+   #:board-contains-p #:board-cells #:free-cells #:fitted-board #:cell-columns
+   #:pellet-count
    #:game #:game-p #:make-game #:game-board #:game-snake #:game-foods
    #:game-heading #:game-score #:game-dead #:game-head #:game-won-p
    #:new-game #:start-snake #:turn #:advance #:cues #:fresh-game #:refit
@@ -20,7 +21,6 @@
 (defparameter +down+ (cons 0 1))
 (defparameter +left+ (cons -1 0))
 (defparameter +right+ (cons 1 0))
-(defparameter +cell-cols+ 2)
 
 (declaim
  (inline point-x point-y)
@@ -30,7 +30,8 @@
  (ftype (function (board point) boolean) board-contains-p)
  (ftype (function (board) list) board-cells)
  (ftype (function (board list) list) free-cells)
- (ftype (function (fixnum fixnum) board) fitted-board)
+ (ftype (function (double-float) fixnum) cell-columns)
+ (ftype (function (fixnum fixnum &optional double-float) board) fitted-board)
  (ftype (function (board) fixnum) pellet-count)
  (ftype (function (board) list) start-snake)
  (ftype (function (board list) game) new-game)
@@ -45,7 +46,9 @@
  (ftype (function (board game boolean spawn) (values game boolean)) toggle-pause)
  (ftype (function (random-state) spawn) spawner)
  (ftype (function (board spawn) game) fresh-game)
- (ftype (function (board game fixnum fixnum spawn) (values board game)) refit))
+ (ftype (function (board game fixnum fixnum spawn &optional double-float)
+                  (values board game))
+        refit))
 
 (defun make-point (x y) (cons x y))
 (defun point-x (point) (car point))
@@ -82,10 +85,15 @@
 (defun free-cells (board taken)
   (remove-if (lambda (cell) (member cell taken :test #'equal)) (board-cells board)))
 
-(defun fitted-board (rows cols)
-  (let* ((height (max 8 (min (- rows 5) 32)))
-         (width (max 10 (min (floor (- cols 4) +cell-cols+) height))))
-    (make-board :width width :height height)))
+(defun cell-columns (aspect)
+  (max 1 (round aspect)))
+
+(defun fitted-board (rows cols &optional (aspect 2.0d0))
+  (let* ((columns (cell-columns aspect))
+         (height-by-rows (max 8 (min (- rows 7) 20)))
+         (height-by-cols (floor (- cols 6) columns))
+         (height (max 8 (min height-by-rows height-by-cols))))
+    (make-board :width height :height height)))
 
 (defun pellet-count (board)
   (max 8 (min 18 (floor (* (board-width board) (board-height board)) 70))))
@@ -157,7 +165,7 @@
         (t nil)))
 
 (defun tick-delay (game)
-  (max 0.055 (- 0.140 (* 0.003 (game-score game)))))
+  (max 0.085 (- 0.135 (* 0.0015 (game-score game)))))
 
 (defun spawner (rng)
   (lambda (free)
@@ -173,11 +181,12 @@
         (unless spot (return (new-game board (nreverse foods))))
         (push spot foods)))))
 
-(defun refit (board game rows cols spawn)
-  (let ((fitted (fitted-board rows cols)))
+(defun refit (board game rows cols spawn &optional (aspect 2.0d0))
+  (let* ((columns (cell-columns aspect))
+         (fitted (fitted-board rows cols aspect)))
     (if (or (equalp fitted board)
-            (and (>= cols (+ (* (board-width board) +cell-cols+) 2))
-                 (>= rows (+ (board-height board) 5))))
+            (and (>= cols (+ (* (board-width board) columns) 2))
+                 (>= rows (+ (board-height board) 6))))
         (values board game)
         (values fitted (fresh-game fitted spawn)))))
 
