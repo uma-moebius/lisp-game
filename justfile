@@ -10,6 +10,7 @@ test: test-lib
 # 共有ライブラリのテスト
 test-lib:
     nix shell nixpkgs#sbcl --command sbcl --script lib/test-color.lisp
+    nix shell nixpkgs#sbcl --command sbcl --script lib/test-term.lisp
 
 # 全ゲームの型チェック
 check:
