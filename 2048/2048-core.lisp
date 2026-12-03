@@ -117,8 +117,7 @@
     (:up (transpose rows))
     (:down (transpose (mapcar #'reverse rows)))))
 
-(defun place (direction line index)
-  "畳む向きの座標 (line, index) を盤の座標 (x . y) に戻す。"
+(defun oriented-position (direction line index)
   (ecase direction
     (:left (cons index line))
     (:right (cons (- (1- +size+) index) line))
@@ -138,8 +137,8 @@
                (dolist (move moves)
                  (destructuring-bind (from to value merged) move
                    (when (or merged (/= from to))
-                     (push (list :from (place direction line-index from)
-                                 :to (place direction line-index to)
+                     (push (list :from (oriented-position direction line-index from)
+                                 :to (oriented-position direction line-index to)
                                  :value value
                                  :merged merged)
                            trace))))))

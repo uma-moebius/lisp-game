@@ -28,7 +28,6 @@
   (make-array (list *rows* *cols*) :initial-element #\Space))
 
 (defun read-command (text start)
-  "ESC[ の後ろを読み、(params next-index command) を返す。"
   (let ((index start) (params '()) (number 0) (digits nil))
     (loop while (< index (length text))
           for char = (char text index)
