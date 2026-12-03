@@ -1,5 +1,7 @@
 (require "2048-core" (merge-pathnames "2048-core.lisp" *load-truename*))
 (require "2048-view" (merge-pathnames "2048-view.lisp" *load-truename*))
+(require "color" (merge-pathnames "../lib/color.lisp" *load-truename*))
+(require "theme" (merge-pathnames "../lib/theme.lisp" *load-truename*))
 (require "audio" (merge-pathnames "../lib/audio.lisp" *load-truename*))
 (require "term" (merge-pathnames "../lib/term.lisp" *load-truename*))
 
@@ -64,26 +66,28 @@
           ((plusp gain) '("merge-0.wav"))
           (t '("tick.wav")))))
 
-(defun settle (tty game trace rows cols best)
+(defun settle (tty game trace rows cols best aspect)
   (loop for frame from 1 to +slide-frames+
         for progress = (ease (/ (coerce frame 'double-float) +slide-frames+))
         do (term:present tty
-                         (2048-view:render-slide game trace progress rows cols :best best))
+                         (2048-view:render-slide game trace progress rows cols
+                                                 :best best :aspect aspect))
            (let ((key (term:read-key +slide-delay+)))
              (when key (return-from settle key))))
   (let ((cells (merged-cells trace)))
     (when cells
       (loop repeat +flash-frames+
             do (term:present tty
-                             (2048-view:render-flash game cells rows cols :best best))
+                             (2048-view:render-flash game cells rows cols
+                                                     :best best :aspect aspect))
                (let ((key (term:read-key +flash-delay+)))
                  (when key (return-from settle key))))))
   nil)
 
-(defun draw (tty game rows cols best)
-  (term:present tty (2048-view:render game rows cols :best best)))
+(defun draw (tty game rows cols best aspect)
+  (term:present tty (2048-view:render game rows cols :best best :aspect aspect)))
 
-(defun drive (tty game generate snd)
+(defun drive (tty game generate snd aspect)
   (let ((rows 0)
         (cols 0)
         (best 0)
@@ -94,24 +98,25 @@
       (multiple-value-bind (height width) (term:size)
         (when (or (/= height rows) (/= width cols))
           (setf rows height
-                cols width)
+                cols width
+                aspect (term:cell-aspect))
           (term:clear tty)
-          (draw tty game rows cols best)))
+          (draw tty game rows cols best aspect)))
       (let ((key (or pending (term:read-key 100))))
         (setf pending nil)
         (cond
           ((null key))
-          ((quit-p key) (return nil))
+          ((quit-p key) (return game))
           ((restart-p key game)
            (setf game (new-game generate)
                  won nil)
-           (draw tty game rows cols best))
+           (draw tty game rows cols best aspect))
           ((undo-p key)
            (multiple-value-bind (next undone) (undo game)
              (when undone
                (setf game next
                      won (game-won-p next))
-               (draw tty game rows cols best))))
+               (draw tty game rows cols best aspect))))
           (t
            (let ((direction (direction-of key)))
              (when direction
@@ -122,9 +127,9 @@
                      (audio:play snd name))
                    (setf won (or won (game-won-p next)))
                    (setf best (max best (game-score next)))
-                   (setf pending (settle tty next trace rows cols best))
+                   (setf pending (settle tty next trace rows cols best aspect))
                    (setf game next)
-                   (draw tty game rows cols best)))))))))))
+                   (draw tty game rows cols best aspect)))))))))))
 
 (defun parse-args (args)
   (let ((seed nil)
@@ -139,13 +144,25 @@
 (defun main ()
   (handler-case
       (multiple-value-bind (seed seeded muted) (parse-args (rest sb-ext:*posix-argv*))
-        (term:with-terminal (tty)
-          (let* ((generate (spawner (if seeded
-                                        (sb-ext:seed-random-state seed)
-                                        (make-random-state t))))
-                 (game (new-game generate)))
-            (audio:with-audio (snd *sounds* (sound-names) :enabled (not muted))
-              (drive tty game generate snd)))))
+        (let ((game (term:with-terminal (tty)
+                      (let* ((color:*depth* (term:terminal-color-depth tty))
+                             (theme:*theme*
+                               (theme:from-background
+                                (term:terminal-background tty)
+                                :foreground (term:terminal-foreground tty)
+                                :accent (term:terminal-accent tty)
+                                :warm (term:terminal-warm tty)
+                                :muted (term:terminal-muted tty)
+                                :danger (term:terminal-danger tty)))
+                             (aspect (term:terminal-cell-aspect tty))
+                             (generate (spawner (if seeded
+                                                    (sb-ext:seed-random-state seed)
+                                                    (make-random-state t))))
+                             (game (new-game generate)))
+                        (audio:with-audio (snd *sounds* (sound-names)
+                                               :enabled (not muted))
+                          (drive tty game generate snd aspect))))))
+          (format t "2048 · score ~d~%" (game-score game))))
     (error (condition)
       (format *error-output* "~a~%" condition)
       (sb-ext:exit :code 1)))

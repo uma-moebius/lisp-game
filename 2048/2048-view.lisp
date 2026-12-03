@@ -1,82 +1,65 @@
 (require "2048-core" (merge-pathnames "2048-core.lisp" *load-truename*))
 (require "screen" (merge-pathnames "../lib/screen.lisp" *load-truename*))
+(require "color" (merge-pathnames "../lib/color.lisp" *load-truename*))
+(require "theme" (merge-pathnames "../lib/theme.lisp" *load-truename*))
 
 (defpackage #:2048-view
   (:use #:cl #:2048-core)
   (:import-from #:screen
-                #:+esc+ #:+reset+ #:style
-                #:make-grid #:grid-put #:grid-text #:grid-string
-                #:frame-top #:frame-bottom
-                #:layout #:compose)
+                #:+reset+ #:move-to #:style
+                #:make-grid #:grid-text #:grid-string
+                #:layout)
   (:export #:render #:render-slide #:render-flash #:board-size #:needs-room))
 
 (in-package #:2048-view)
 
-(defparameter +title+ (concatenate 'string +esc+ "[0;1;36m"))
-(defparameter +frame+ (concatenate 'string +esc+ "[0;90m"))
-(defparameter +muted+ (concatenate 'string +esc+ "[0;1;30m"))
-(defparameter +flash+ (concatenate 'string +esc+ "[0;1;48;5;229;38;5;232m"))
-
 (defparameter +min-height+ 2)
-(defparameter +max-height+ 6)
+(defparameter +max-height+ 4)
 (defparameter +gap-y+ 1)
+(defparameter +header-rows+ 2)
+(defparameter +footer-rows+ 2)
 
-(defstruct (metrics (:constructor %make-metrics
-                                 (height width gap-x gap-y cols rows pitch-x pitch-y)))
+(defstruct (metrics (:constructor %make-metrics (height width cols rows pitch-x pitch-y)))
   (height 2 :type fixnum)
   (width 4 :type fixnum)
-  (gap-x 2 :type fixnum)
-  (gap-y 1 :type fixnum)
-  (cols 24 :type fixnum)
-  (rows 13 :type fixnum)
+  (cols 22 :type fixnum)
+  (rows 11 :type fixnum)
   (pitch-x 6 :type fixnum)
   (pitch-y 3 :type fixnum))
 
-(defun metrics-for (height gap-x)
-  (let* ((width (* 2 height))
-         (cols (+ (* +size+ width) (* (1- +size+) gap-x) 2))
-         (rows (+ (* +size+ height) (* (1- +size+) +gap-y+) 2)))
-    (%make-metrics height width gap-x +gap-y+ cols rows
-                   (+ width gap-x) (+ height +gap-y+))))
+(defun metrics-for (height &optional (aspect 2.0d0))
+  (let* ((width (max 1 (round (* height aspect))))
+         (gap-x (max 1 (round aspect))))
+    (%make-metrics height width
+                   (+ (* +size+ width) (* (1- +size+) gap-x))
+                   (+ (* +size+ height) (* (1- +size+) +gap-y+))
+                   (+ width gap-x)
+                   (+ height +gap-y+))))
 
 (defun metrics-fit-p (metrics rows cols)
   (and (>= cols (metrics-cols metrics))
-       (>= rows (+ (metrics-rows metrics) 2))))
+       (>= rows (+ (metrics-rows metrics) +header-rows+ +footer-rows+))))
 
-(defun choose-metrics (rows cols)
-  (or (loop for height downfrom +max-height+ to +min-height+
-            for metrics = (metrics-for height 2)
-            when (metrics-fit-p metrics rows cols)
-              return metrics)
-      (let ((metrics (metrics-for +min-height+ 1)))
-        (when (metrics-fit-p metrics rows cols) metrics))))
+(defun choose-metrics (rows cols &optional (aspect 2.0d0))
+  (loop for height downfrom +max-height+ to +min-height+
+        for metrics = (metrics-for height aspect)
+        when (metrics-fit-p metrics rows cols)
+          return metrics))
 
-(defun needs-room ()
-  (let ((metrics (metrics-for +min-height+ 1)))
-    (format nil "need ~dx~d" (metrics-cols metrics) (+ (metrics-rows metrics) 2))))
+(defun needs-room (&optional (aspect 2.0d0))
+  (let ((metrics (metrics-for +min-height+ aspect)))
+    (concatenate 'string
+                 (move-to 0 0)
+                 (style :dim t)
+                 (format nil "need ~dx~d"
+                         (metrics-cols metrics)
+                         (+ (metrics-rows metrics) +header-rows+ +footer-rows+))
+                 +reset+)))
 
-(defun board-size (rows cols)
-  (let ((metrics (choose-metrics rows cols)))
+(defun board-size (rows cols &optional (aspect 2.0d0))
+  (let ((metrics (choose-metrics rows cols aspect)))
     (when metrics
       (values (metrics-cols metrics) (metrics-rows metrics)))))
-
-(defparameter +palette+
-  '((0 236 244)
-    (2 253 235)
-    (4 252 232)
-    (8 216 232)
-    (16 209 232)
-    (32 203 232)
-    (64 196 255)
-    (128 227 235)
-    (256 226 232)
-    (512 220 232)
-    (1024 214 232)
-    (2048 208 232)))
-
-(defun tile-style (value)
-  (let ((colors (or (rest (assoc value +palette+)) '(199 255))))
-    (style :bg (first colors) :fg (second colors))))
 
 (defun tile-text (value width)
   (let* ((plain (princ-to-string value))
@@ -93,59 +76,60 @@
                        text
                        (make-string (- pad left) :initial-element #\Space))))))
 
-(defparameter +empty-style+ (tile-style 0))
+(defun title-style (theme)
+  (style :fg (theme:theme-accent theme) :bold t))
+
+(defun strong-style ()
+  (style :bold t))
+
+(defun muted-style ()
+  (style :dim t))
+
+(defun tile-line-style (value line height)
+  (multiple-value-bind (background foreground)
+      (theme:tile-colors theme:*theme* value)
+    (declare (ignore foreground))
+    (if (zerop value)
+        (style :bg background)
+        (let* ((position (if (> height 1) (/ line (1- height)) 0.5))
+               (amount (* 0.06 (- 0.5 position)))
+               (shaded (if (plusp amount)
+                           (color:mix background (color:rgb 255 255 255) amount)
+                           (color:mix background (color:rgb 0 0 0) (- amount)))))
+          (style :bg shaded :fg (color:contrast shaded))))))
+
+(defun flash-style ()
+  (multiple-value-bind (background foreground)
+      (theme:flash-color theme:*theme*)
+    (style :bg background :fg foreground :bold t)))
 
 (defun line-offset (metrics)
   (floor (1- (metrics-height metrics)) 2))
 
 (defun draw-tile (metrics grid x y value &key (dx 0) (dy 0) style)
-  (let* ((row (+ 1 (* y (metrics-pitch-y metrics)) dy))
-         (col (+ 1 (* x (metrics-pitch-x metrics)) dx))
+  (let* ((row (+ +header-rows+ (* y (metrics-pitch-y metrics)) dy))
+         (col (+ (* x (metrics-pitch-x metrics)) dx))
          (width (metrics-width metrics))
-         (offset (line-offset metrics))
-         (style (or style (tile-style value))))
-    (dotimes (line (metrics-height metrics))
+         (height (metrics-height metrics))
+         (offset (line-offset metrics)))
+    (dotimes (line height)
       (grid-text grid (+ row line) col
                  (if (= line offset)
                      (tile-text value width)
                      (make-string width :initial-element #\Space))
-                 style))))
+                 (or style (tile-line-style value line height))))))
 
-(defun draw-borders (metrics grid score best)
-  (let* ((width (metrics-cols metrics))
-         (bottom (1- (metrics-rows metrics)))
-         (title "2 0 4 8"))
-    (multiple-value-bind (top title-col)
-        (frame-top width title (format nil "Score: ~d" score))
-      (grid-text grid 0 0 top +frame+)
-      (when title-col
-        (grid-text grid 0 title-col title +title+)))
-    (grid-text grid bottom 0
-               (frame-bottom width (when (plusp best) (format nil "Best: ~d" best)))
-               +frame+)
-    (loop for row from 1 below bottom
-          do (grid-put grid row 0 #\│ +frame+)
-             (grid-put grid row (1- width) #\│ +frame+)))
-  grid)
-
-(defun tile-grid (metrics game &key (blank '()) (highlight '())
-                &aux (grid (make-grid (metrics-rows metrics)
-                                      (metrics-cols metrics)
-                                      +empty-style+)))
-  (loop for y below +size+
-        do (loop for x below +size+
-                 for key = (cons x y)
-                 for value = (if (member key blank :test #'equal)
-                                 0
-                                 (tile (game-board game) y x))
-                 do (draw-tile metrics grid x y value
-                               :style (cdr (assoc key highlight :test #'equal)))))
-  grid)
-
-(defun board-grid (metrics game best &key (blank '()) (highlight '()))
-  (draw-borders metrics
-                (tile-grid metrics game :blank blank :highlight highlight)
-                (game-score game) best))
+(defun draw-header (metrics grid game best)
+  (let* ((theme theme:*theme*)
+         (width (metrics-cols metrics))
+         (score (format nil "~d" (game-score game)))
+         (score-col (- width (length score)))
+         (best-text (and (plusp best) (format nil "best ~d" best)))
+         (best-col (and best-text (- score-col 2 (length best-text)))))
+    (grid-text grid 0 0 "2048" (title-style theme))
+    (when (and best-col (>= best-col 5))
+      (grid-text grid 0 best-col best-text (muted-style)))
+    (grid-text grid 0 score-col score (strong-style))))
 
 (defun footer-prefix (game &optional (compact nil))
   (cond ((game-dead game)
@@ -163,57 +147,72 @@
                                short-undo " · R · Q")))
     (if (<= (length full) available) full compact)))
 
-(defun render-grid (metrics grid game rows cols top left)
-  (let ((hints (footer game (metrics-cols metrics)))
-        (items '()))
-    (flet ((put (row col text style &optional clear)
-             (push (list :row row :col col :text text :style style :clear clear)
-                   items)))
-      (push (list :raw t :text (grid-string grid top left)) items)
-      (put (+ top (metrics-rows metrics)) left hints +muted+ t))
-    (compose rows cols (nreverse items))))
+(defun footer-style (game)
+  (cond ((game-dead game)
+         (style :fg (theme:theme-danger theme:*theme*)))
+        ((game-won-p game)
+         (style :fg (theme:theme-accent theme:*theme*) :bold t))
+        (t (muted-style))))
 
-(defun render (game rows cols &key (best 0))
-  (let ((metrics (choose-metrics rows cols)))
-    (if (null metrics)
-        (needs-room)
-        (multiple-value-bind (top left)
-            (layout rows cols (1+ (metrics-rows metrics)) (metrics-cols metrics))
-          (render-grid metrics (board-grid metrics game best)
-                       game rows cols top left)))))
+(defun draw-footer (metrics grid game)
+  (let ((row (+ (metrics-rows metrics) +header-rows+ 1)))
+    (grid-text grid row 0 (footer game (metrics-cols metrics)) (footer-style game))))
 
-(defun render-slide (game trace progress rows cols &key (best 0))
-  (let ((metrics (choose-metrics rows cols)))
-    (if (null metrics)
-        (needs-room)
-        (multiple-value-bind (top left)
-            (layout rows cols (1+ (metrics-rows metrics)) (metrics-cols metrics))
-          (let* ((blank (remove-duplicates
-                         (append (mapcar (lambda (move) (getf move :from)) trace)
-                                 (mapcar (lambda (move) (getf move :to)) trace))
-                         :test #'equal))
-                 (grid (draw-borders metrics
-                                     (tile-grid metrics game :blank blank)
-                                     (game-score game) best)))
-            (dolist (move trace)
-              (let* ((from (getf move :from))
-                     (to (getf move :to))
-                     (dx (round (* (metrics-pitch-x metrics)
-                                   (- (car to) (car from)) progress)))
-                     (dy (round (* (metrics-pitch-y metrics)
-                                   (- (cdr to) (cdr from)) progress))))
-                (draw-tile metrics grid (car from) (cdr from) (getf move :value)
-                           :dx dx :dy dy)))
-            (render-grid metrics grid game rows cols top left))))))
+(defun board-grid (metrics game best &key (blank '()) (highlight '()))
+  (let ((grid (make-grid (+ (metrics-rows metrics) +header-rows+ +footer-rows+)
+                         (metrics-cols metrics)
+                         "")))
+    (draw-header metrics grid game best)
+    (loop for y below +size+
+          do (loop for x below +size+
+                   for key = (cons x y)
+                   for value = (if (member key blank :test #'equal)
+                                   0
+                                   (tile (game-board game) y x))
+                   for style = (cdr (assoc key highlight :test #'equal))
+                   do (draw-tile metrics grid x y value :style style)))
+    (draw-footer metrics grid game)
+    grid))
 
-(defun render-flash (game cells rows cols &key (best 0))
-  (let ((metrics (choose-metrics rows cols)))
+(defun render-grid (metrics grid rows cols)
+  (multiple-value-bind (top left)
+      (layout rows cols
+              (+ (metrics-rows metrics) +header-rows+ +footer-rows+)
+              (metrics-cols metrics))
+    (grid-string grid top left)))
+
+(defun render (game rows cols &key (best 0) (aspect 2.0d0))
+  (let ((metrics (choose-metrics rows cols aspect)))
     (if (null metrics)
-        (needs-room)
-        (multiple-value-bind (top left)
-            (layout rows cols (1+ (metrics-rows metrics)) (metrics-cols metrics))
-          (let ((highlight (mapcar (lambda (cell) (cons cell +flash+)) cells)))
-            (render-grid metrics (board-grid metrics game best :highlight highlight)
-                         game rows cols top left))))))
+        (needs-room aspect)
+        (render-grid metrics (board-grid metrics game best) rows cols))))
+
+(defun render-slide (game trace progress rows cols &key (best 0) (aspect 2.0d0))
+  (let ((metrics (choose-metrics rows cols aspect)))
+    (if (null metrics)
+        (needs-room aspect)
+        (let* ((blank (remove-duplicates
+                       (append (mapcar (lambda (move) (getf move :from)) trace)
+                               (mapcar (lambda (move) (getf move :to)) trace))
+                       :test #'equal))
+               (grid (board-grid metrics game best :blank blank)))
+          (dolist (move trace)
+            (let* ((from (getf move :from))
+                   (to (getf move :to))
+                   (dx (round (* (metrics-pitch-x metrics)
+                                 (- (car to) (car from)) progress)))
+                   (dy (round (* (metrics-pitch-y metrics)
+                                 (- (cdr to) (cdr from)) progress))))
+              (draw-tile metrics grid (car from) (cdr from) (getf move :value)
+                         :dx dx :dy dy)))
+          (render-grid metrics grid rows cols)))))
+
+(defun render-flash (game cells rows cols &key (best 0) (aspect 2.0d0))
+  (let ((metrics (choose-metrics rows cols aspect)))
+    (if (null metrics)
+        (needs-room aspect)
+        (let ((highlight (mapcar (lambda (cell) (cons cell (flash-style))) cells)))
+          (render-grid metrics (board-grid metrics game best :highlight highlight)
+                       rows cols)))))
 
 (provide "2048-view")

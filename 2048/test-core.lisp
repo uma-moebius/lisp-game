@@ -223,7 +223,6 @@
         (rng (make-random-state t))
         (played 0))
     (dotimes (index 600)
-      (declare (ignore index))
       (let ((direction (nth (random 4 rng) '(:left :right :up :down))))
         (multiple-value-bind (next moved) (move-game game direction (spawner rng))
           (when moved
